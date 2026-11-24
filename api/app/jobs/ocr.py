@@ -96,17 +96,28 @@ def _padded(cell: Image.Image) -> Image.Image:
     return ImageOps.expand(cell, PAD, fill=bg)
 
 
+def _trim(texts: list[str]) -> list[str]:
+    """줄 양 끝의 빈 칸 제거: 캡처에 찍힌 표 바깥 여백이 머리글 줄에서만 칸으로 잡혀 본문과 칸 수가 어긋난다."""
+    while texts and not texts[0]:
+        texts = texts[1:]
+    while texts and not texts[-1]:
+        texts = texts[:-1]
+    return texts
+
+
 def _ocr_table(rows: list[list[Image.Image]], scale: float) -> str:
-    texts = [[_read(_scaled(_padded(cell), scale), 6) for cell in row] for row in rows]
-    head = texts[0]
+    texts = [t for row in rows if (t := _trim([_read(_scaled(_padded(cell), scale), 6) for cell in row]))]
+    # 머리글 후보 = 칸이 여러 개인 첫 줄 (그 위는 표 바깥의 제목 글)
+    top = next((i for i, row in enumerate(texts) if len(row) > 1), 0)
+    head = texts[top] if texts else []
     # 첫 줄이 "담당업무 | 자격요건 | 우대사항" 같은 머리글이면 아래 칸마다 붙인다 → LLM이 필수/우대를 구분
-    use_head = len(texts) > 1 and all(len(h) <= HEADER_MAX and "\n" not in h for h in head)
+    use_head = len(texts) > top + 1 and all(len(h) <= HEADER_MAX and "\n" not in h for h in head)
     out = []
     for r, row in enumerate(texts):
         for c, t in enumerate(row):
             if not t:
                 continue
-            if use_head and r > 0 and len(row) == len(head) and head[c]:
+            if use_head and r > top and len(row) == len(head) and head[c]:
                 t = f"[{head[c]}]\n{t}"
             out.append(t)
     return "\n\n".join(out)
