@@ -4,10 +4,11 @@ import re
 
 from app.clock import today_kst
 from app.jobs import company
-from app.jobs.deadline import parse_deadline
+from app.jobs.deadline import full_range, parse_deadline
 from app.jobs.extract import extract
 from app.jobs.normalize import dictionary, normalize, skill_pattern, spelled_in
 from app.jobs.schema import JobAnalysis, Skill
+from app.jobs.sections import Sections, skills_in, split
 
 log = logging.getLogger("uvicorn.error")
 
@@ -32,30 +33,20 @@ def _split_not_tech(skills: list[Skill]) -> tuple[list[Skill], list[str]]:
     return tech, others
 
 
-_HEADING = re.compile(r"우대|자격\s*요건|지원\s*자격|필수")
-
-
-def _rescue(others: list[str], text: str, known: set[str]) -> tuple[list[Skill], list[Skill], list[str]]:
-    """LLM이 '기술 아님'으로 보낸 문장에 사전의 기술이 있으면 되살린다 ("REST API 설계 경험" → REST API).
-    (필수, 우대, 남은 기타 요건). 필수/우대는 원문에서 그 문장 바로 앞에 나온 제목으로 정한다.
-    한글·두 글자 이하 동의어는 뺀다: '뷰'가 '코드 리뷰'에, 'C'가 'C레벨'에 걸림."""
-    names = sorted(((n, canon) for canon, al in dictionary().items() for n in [canon, *al]
-                    if n.isascii() and len(n) >= 3), key=lambda x: -len(x[0]))  # 긴 이름부터 (Spring Boot > Spring)
-    required, preferred, rest = [], [], []
-    for o in others:
-        pos, left, hits = text.find(o), o, []
-        if pos >= 0 and not re.search(r"자격|기사$", o):  # "AWS 자격증"은 기술 요건이 아님
-            for n, canon in names:
-                left, cnt = skill_pattern(n).subn(" ", left)
-                if cnt and canon not in known:
-                    known = known | {canon}
-                    hits.append(Skill(name=canon, raw=o, match="dict"))
-        if not hits:
-            rest.append(o)
-            continue
-        headings = _HEADING.findall(text[:pos])
-        (preferred if headings and headings[-1] == "우대" else required).extend(hits)
-    return required, preferred, rest
+def _by_section(required: list[Skill], preferred: list[Skill], others: list[str], sec: Sections
+                ) -> tuple[list[Skill], list[Skill], list[str]]:
+    """필수/우대 구분과 누락 보완을 LLM이 아니라 공고 구간으로 한다 (사전에 있는 기술만)."""
+    if not (sec.required or sec.preferred):  # 제목이 없는 공고: LLM이 '기술 아님'으로 보낸 문장의 기술만 되살린다
+        sec = sec._replace(required="\n".join(others))
+    req = skills_in(sec.required)
+    pref = [n for n in skills_in(sec.preferred) if n not in req]
+    known = {s.name: s for s in [*preferred, *required]}
+    pick = lambda names: [known.get(n) or Skill(name=n, raw=n, match="dict") for n in names]  # noqa: E731
+    placed = {*req, *pref}
+    required = pick(req) + [s for s in required if s.name not in placed]
+    preferred = pick(pref) + [s for s in preferred if s.name not in placed]
+    # 기술로 뽑힌 문장은 '기타 요건(기술 아님)'에 또 쓰지 않는다
+    return required, preferred, [o for o in others if not skills_in(o)]
 
 
 def _grounded(skills: list[Skill], text: str) -> list[Skill]:
@@ -73,21 +64,23 @@ def _grounded(skills: list[Skill], text: str) -> list[Skill]:
 
 
 def analyze(text: str) -> JobAnalysis:
-    ext, attempts = extract(text)
+    sec = split(text)
+    ext, attempts = extract(sec.body)
     if ext.deadline_raw and not _in_text(ext.deadline_raw, text):
         # LLM이 원문에 없는 날짜를 지어낸 경우 → 틀린 날짜보다 "모름"이 낫다
         log.warning("job analyze: deadline_raw not found in posting, discarded")
         ext.deadline_raw = None
 
-    required = _grounded(normalize(ext.required), text)
+    ext.deadline_raw = full_range(ext.deadline_raw, text)
+
+    required = _grounded(normalize(ext.required), sec.body)
     required_names = {s.name for s in required}
     # 필수와 우대에 같은 기술이 있으면 필수로만 친다
-    preferred = [s for s in _grounded(normalize(ext.preferred), text) if s.name not in required_names]
+    preferred = [s for s in _grounded(normalize(ext.preferred), sec.body) if s.name not in required_names]
     required, others_r = _split_not_tech(required)
     preferred, others_p = _split_not_tech(preferred)
     others = list(dict.fromkeys([*ext.others, *others_r, *others_p]))  # 순서 유지 중복 제거
-    more_r, more_p, others = _rescue(others, text, {s.name for s in required + preferred})
-    required, preferred = required + more_r, preferred + more_p
+    required, preferred, others = _by_section(required, preferred, others, sec)
     verified = lambda skills: [s for s in skills if s.match != "none"]  # noqa: E731
     unverified = [s for s in required + preferred if s.match == "none"]
 

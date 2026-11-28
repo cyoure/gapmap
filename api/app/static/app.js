@@ -4,6 +4,20 @@ let controller = null;  // 진행 중인 요청 중단용
 let threadId = null;    // 에이전트 대화 id → 후속 질문 때 같은 메모리 사용
 let shown = "";         // 지금 화면에 그려진 원문 (후속 답변을 이어 붙이기 위해)
 
+// 새로고침해도 공고·리포트·대화가 남게 한다. sessionStorage: 이 탭에서만, 탭을 닫으면 지워짐 (이력서 근거가 들어 있으므로)
+const SAVE_KEY = "gapmap";
+function save() {
+  sessionStorage.setItem(SAVE_KEY, JSON.stringify({ posting: $("posting").value, shown, threadId }));
+}
+function restore() {
+  const s = JSON.parse(sessionStorage.getItem(SAVE_KEY) || "null");
+  if (!s) return;
+  ({ shown, threadId } = s);
+  $("posting").value = s.posting;
+  if (shown) { $("output").classList.remove("empty"); $("output").innerHTML = renderMarkdown(shown); }
+  $("chat").hidden = !threadId;
+}
+
 async function checkHealth() {
   try {
     const h = await (await fetch("/health")).json();
@@ -65,6 +79,7 @@ async function streamInto(url, body, prefix = "") {
     out.innerHTML = renderMarkdown(text);
   } finally {
     shown = text;
+    save();
     setBusy(false);
     controller = null;
   }
@@ -170,5 +185,7 @@ $("posting").addEventListener("paste", e => {  // 캡처 도구로 찍고 Ctrl+V
   if (img) { e.preventDefault(); ocr(img); }
 });
 
+$("posting").addEventListener("change", save);
+restore();
 checkHealth();
 loadStats();

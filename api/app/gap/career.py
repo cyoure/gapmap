@@ -19,17 +19,18 @@ from app import config
 
 log = logging.getLogger("uvicorn.error")
 
-# "경력 3년 이상", "경력 3~5년", "서버관리 경력 5년↑"  ((?<!\d): "2023년"의 "23년"에 걸리지 않게)
-_AFTER = re.compile(r"경력\s*[:：]?\s*(?<!\d)(\d{1,2})\s*(?:~\s*\d{1,2}\s*)?년")
-# "3년 이상 경력", "5년 이상의 백엔드 개발 경력", "3년차 이상"
-_BEFORE = re.compile(r"(?<!\d)(\d{1,2})\s*년\s*(?:이상|↑|\+)?\s*의?\s*(?:[가-힣A-Za-z/]+\s+){0,2}경력|(?<!\d)(\d{1,2})\s*년\s*차")
-_NONE = re.compile(r"신입|경력\s*무관")
+# "경력 3년 이상", "경력 3~5년", "개발 경험 3년 이상", "경력직 채용, 3년 이상", "Java 개발 3년 이상"
+_AFTER = re.compile(r"(?:경력|경험)(?:직|자)?[^\d\n]{0,8}(\d{1,2})\s*(?:~\s*\d{1,2}\s*)?년|개발\s*(\d{1,2})\s*년\s*이상")
+# "3년 이상 경력", "3년 이상의 개발 경험", "3~5년 경력", "3년차 이상"  ((?<!\d): "2023년"의 "23년"에 걸리지 않게)
+_BEFORE = re.compile(r"(?<!\d)(\d{1,2})\s*(?:~\s*\d{1,2}\s*)?년\s*(?:(?:이상|↑|\+)\s*의?\s*(?:[가-힣A-Za-z/]+\s+){0,3})?(?:경력|경험)"
+                     r"|(?<!\d)(\d{1,2})\s*년\s*차")
+_NONE = re.compile(r"신입(?![은는]?\s*(?:지원\s*)?(?:불가|제외))|경력\s*무관")
 
 
 def required_years(text: str) -> tuple[int | None, str | None]:
     """공고 원문 → (최소 요구 연차, 원문 일부). 신입·경력무관은 0, 언급이 없으면 (None, None).
     여러 개면 가장 작은 값 — 한 공고에 직무가 여럿일 때 과하게 막지 않도록."""
-    found = [(int(m.group(1)), m.group(0)) for m in _AFTER.finditer(text)]
+    found = [(int(m.group(1) or m.group(2)), m.group(0)) for m in _AFTER.finditer(text)]
     found += [(int(m.group(1) or m.group(2)), m.group(0)) for m in _BEFORE.finditer(text)]
     found += [(0, m.group(0)) for m in _NONE.finditer(text)]
     if not found:

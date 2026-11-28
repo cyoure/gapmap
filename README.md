@@ -53,7 +53,7 @@ curl -X POST http://localhost:8000/resume/ingest      # 이력서 → 벡터 적
 
 | `.env` 항목 | 설명 |
 |---|---|
-| `OLLAMA_MODEL` | 개발 `qwen2.5:3b`(CPU), 시연 `qwen2.5:7b` |
+| `OLLAMA_MODEL` | `qwen2.5:3b` (개발·시연 모두, [ADR-0007](docs/adr/0007-model-3b-for-demo.md)) |
 | `POSTGRES_PASSWORD` | 아무 값으로 변경 |
 | `GITHUB_TOKEN`, `GITHUB_USER` | Fine-grained 토큰, Public 저장소 읽기 전용. 비우면 GitHub 도구만 빠짐 |
 | `DISCORD_WEBHOOK_URL` | Discord 채널 → 연동 → 웹후크 URL. **커밋 금지** |
