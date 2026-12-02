@@ -3,6 +3,7 @@ import logging
 import re
 from datetime import date, datetime, timedelta, timezone
 
+from app.jobs import company
 from app.jobs.deadline import parse_deadline
 from app.jobs.extract import extract
 from app.gap.evidence import _pattern
@@ -70,7 +71,7 @@ def analyze(text: str) -> JobAnalysis:
     unverified = [s for s in required + preferred if s.match == "none"]
 
     return JobAnalysis(
-        company=ext.company,
+        company=company.resolve(ext.company, text),  # 법인 표기 정리 + 원문 대조 + 정규식 보완
         required=verified(required),
         preferred=verified(preferred),
         unverified=unverified,
