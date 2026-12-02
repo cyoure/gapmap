@@ -66,25 +66,33 @@ def load_career() -> list[dict] | None:
     return yaml.safe_load(p.read_text(encoding="utf-8")) or []
 
 
-def career_line(text: str, today: date) -> str | None:
-    """리포트에 넣을 한 줄. 공고에 경력 언급이 없으면 None."""
+def career_ratio(required_years_: int, months: int) -> float | None:
+    """경력 충족 정도 0~1 (부분 점수). 신입·경력무관(0년)이면 None → 점수 항목에 넣지 않음 (충족했다고 점수를 올리지 않게)."""
+    if required_years_ <= 0:
+        return None
+    return round(min(1.0, months / (required_years_ * 12)), 2)
+
+
+def check_career(text: str, today: date) -> tuple[str | None, float | None]:
+    """(리포트에 넣을 한 줄, 점수용 충족 정도). 공고에 경력 언급이 없으면 (None, None).
+    내 경력을 아직 입력하지 않았거나 형식이 틀리면 점수에는 넣지 않는다 (None)."""
     years, raw = required_years(text)
     if years is None:
-        return None
+        return None, None
     req = "신입·경력무관" if years == 0 else f"{years}년 이상"
     head = f"- 경력: 요구 {req} (원문: \"{raw}\")"
     try:
         entries = load_career()
     except Exception as e:  # yaml 문법 오류 등 — 리포트 전체를 막지 않는다
         log.warning("career.yaml 읽기 실패: %s", type(e).__name__)
-        return head + " / ⚠️ data/career.yaml 형식 오류"
+        return head + " / ⚠️ data/career.yaml 형식 오류 (점수 제외)", None
     if entries is None:
-        return head + " / 내 경력 미입력 (data/career.yaml)"
+        return head + " / 내 경력 미입력 (data/career.yaml, 점수 제외)", None
     try:
         months = career_months(entries, today)
     except Exception as e:
         log.warning("career.yaml 항목 오류: %s", type(e).__name__)
-        return head + " / ⚠️ data/career.yaml 항목 형식 오류 (start: 2024-03)"
+        return head + " / ⚠️ data/career.yaml 항목 형식 오류 (start: 2024-03, 점수 제외)", None
     mine = f"{months // 12}년 {months % 12}개월" if months else "없음(신입)"
     ok = "✅ 충족" if months >= years * 12 else "⚠️ 요구보다 짧음"
-    return f"{head} / 내 개발 경력 {mine} → {ok}"
+    return f"{head} / 내 개발 경력 {mine} → {ok}", career_ratio(years, months)

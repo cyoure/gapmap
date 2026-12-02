@@ -6,8 +6,9 @@ REQUIRED_WEIGHT = 2  # 필수 기술 1개 = 우대 기술 2개만큼의 비중
 PREFERRED_WEIGHT = 1
 
 
-def calc_match_score(required: list[bool], preferred: list[bool]) -> float | None:
-    """각 리스트는 기술별 보유 여부. 가중 평균을 0~100점으로. 기술이 하나도 없으면 None."""
+def calc_match_score(required: list[float], preferred: list[float]) -> float | None:
+    """각 리스트는 항목별 충족 정도: 보유 여부(True/False) 또는 0~1 부분 점수(경력 4년/요구 5년 = 0.8).
+    가중 평균을 0~100점으로. 항목이 하나도 없으면 None."""
     total = REQUIRED_WEIGHT * len(required) + PREFERRED_WEIGHT * len(preferred)
     if total == 0:
         return None

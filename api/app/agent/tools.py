@@ -60,7 +60,9 @@ def calc_match_score(
         (accepted if name in missing and _pattern(name).search(seen) else rejected).append(name)
 
     have = lambda g: g.status == HAVE or g.name in accepted  # noqa: E731
-    s = _score([have(g) for g in p.gaps if g.kind == "required"], [have(g) for g in p.gaps if g.kind == "preferred"])
+    career = [p.career_ratio] if p.career_ratio is not None else []  # 경력 충족 정도 (리포트 점수와 같은 식)
+    s = _score([have(g) for g in p.gaps if g.kind == "required"] + career,
+               [have(g) for g in p.gaps if g.kind == "preferred"])
     out = f"{s}점 (원래 {p.score}점)"
     if accepted:
         out += f" / 새 근거 반영: {', '.join(accepted)}"
