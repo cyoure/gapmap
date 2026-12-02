@@ -79,6 +79,8 @@ def _wrap_search(raw_search):
         lines = await search(f'"{name}" user:{user} {exclude}', "내 저장소")
         if team:
             lines += await search(f'"{name}" {team}', "팀 프로젝트")
-        return "\n".join(lines) if lines else f"내 저장소·팀 프로젝트에서 {name}을(를) 쓴 코드를 찾지 못했습니다."
+        # 못 찾았다는 문구에 기술 이름을 넣지 않는다: calc_match_score는 근거 도구 결과에 기술 이름이 '나왔는지'로
+        # 근거를 확인하므로, "Spring Boot을(를) 못 찾음"도 근거로 인정돼 점수가 올라가 버렸다 (2026-12-03 발견)
+        return "\n".join(lines) if lines else "내 저장소·팀 프로젝트에서 그 기술을 쓴 코드를 찾지 못했습니다."
 
     return search_my_code

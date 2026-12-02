@@ -13,7 +13,10 @@ _splitter = RecursiveCharacterTextSplitter(chunk_size=300, chunk_overlap=30)
 
 def read_text(path: Path) -> str:
     if path.suffix.lower() == ".pdf":
-        return "\n\n".join(page.extract_text() or "" for page in PdfReader(path).pages)
+        # PDF에 따라 구분자가 NUL(\x00)로 뽑힌다(예: 날짜 "2025.04.07\x002025.06.10") → 공백으로.
+        # 그대로 두면 검색 결과가 들어간 에이전트 리포트를 PostgreSQL에 저장할 때 실패한다
+        text = "\n\n".join(page.extract_text() or "" for page in PdfReader(path).pages)
+        return text.replace("\x00", " ")
     return path.read_text(encoding="utf-8")
 
 

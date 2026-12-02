@@ -120,7 +120,7 @@ def _ocr_image(img: Image.Image) -> str:
 
 
 def _clean(text: str) -> str:
-    lines = [ln.strip() for ln in text.splitlines()]
+    lines = [ln.strip() for ln in text.replace("\x00", " ").splitlines()]  # PDF 추출의 NUL 구분자 (DB에 못 넣음)
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
 
 

@@ -6,7 +6,7 @@ from langchain_core.prompts import ChatPromptTemplate
 from starlette.concurrency import run_in_threadpool
 
 from app.db import store as db
-from app.gap.career import check_career
+from app.gap.career import check_career, required_years
 from app.gap.evidence import find_gaps
 from app.gap.schema import HAVE, SkillGap
 from app.gap.score import PREFERRED_WEIGHT, REQUIRED_WEIGHT, calc_match_score, study_order
@@ -102,6 +102,8 @@ def _prepare(text: str) -> Prepared:
     missing = lambda kind: [g.name for g in gaps if g.kind == kind and g.status != HAVE]  # noqa: E731
     # 경력: 요구 연차는 원문에서 정규식, 비교는 함수. 경력 요건 = 필수 항목 1개(부분 점수)로 점수에 포함
     career, ratio = check_career(text, today_kst())
+    if career:  # 경력 연차는 '경력' 줄에서 따로 다루므로 '기타 요건(점수 제외)'에서는 뺀다 (중복·모순 표시 방지)
+        a = a.model_copy(update={"others": [o for o in a.others if required_years(o)[0] is None]})
     score = calc_match_score([g.status == HAVE for g in gaps if g.kind == "required"] + ([ratio] if ratio is not None else []),
                              [g.status == HAVE for g in gaps if g.kind == "preferred"])
     order = study_order(missing("required"), missing("preferred"))

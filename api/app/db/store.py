@@ -100,8 +100,9 @@ def save_job(posting: str, analysis: dict, gaps: list[dict], score: float | None
 
 
 def save_report(job_id: int, report: str) -> None:
+    # PostgreSQL text에는 NUL(\x00)을 못 넣는다 — 에이전트 리포트에 섞인 검색 결과(PDF 추출 등)에서 들어올 수 있음
     with _conn() as c:
-        c.execute("UPDATE jobs SET report = %s WHERE id = %s", (report, job_id))
+        c.execute("UPDATE jobs SET report = %s WHERE id = %s", (report.replace("\x00", ""), job_id))
 
 
 STATS_SQL = """
