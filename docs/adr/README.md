@@ -11,5 +11,6 @@ ADR(Architecture Decision Record): **왜 이렇게 만들었는지**를 결정 �
 | [0004](0004-no-evidence-not-lacking.md) | "부족"이 아니라 "근거 없음" — 사용자가 직접 고칠 수 있게 |
 | [0005](0005-github-mcp-wrapper.md) | GitHub MCP 도구를 그대로 주지 않고 검색 범위를 고정한 래퍼로 |
 | [0006](0006-n8n-calls-api.md) | n8n은 DB를 직접 읽지 않고 api를 호출한다 |
+| [0007](0007-model-3b-for-demo.md) | 시연 모델은 qwen2.5:3b — 7b와 속도·메모리·정확도 비교 후 |
 
 [트러블슈팅 기록](troubleshooting.md) — 실제로 겪은 문제와 해결 과정.
