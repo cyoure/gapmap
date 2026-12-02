@@ -18,6 +18,7 @@ from app.gap.schema import HAVE
 log = logging.getLogger("uvicorn.error")
 
 RECURSION_LIMIT = 16  # agent↔tools 왕복 상한 (무한 반복 방지)
+HEADER = "\n## 에이전트 분석\n"
 _graph = None
 
 
@@ -89,7 +90,7 @@ async def stream_agent_report(text: str, thread_id: str) -> AsyncIterator[str]:
     if isinstance(p, str):
         yield p
         return
-    yield p.md + "\n## 에이전트 분석\n"
+    yield p.md + HEADER
     CONTEXT[thread_id] = p  # 점수 도구가 이 공고의 판정 결과를 직접 읽도록
     if len(CONTEXT) > 100:  # 오래된 대화는 버린다 (메모리 보호)
         CONTEXT.pop(next(iter(CONTEXT)))
@@ -97,7 +98,7 @@ async def stream_agent_report(text: str, thread_id: str) -> AsyncIterator[str]:
     async for piece in run(thread_id, _task(p, text)):
         answer += piece
         yield piece
-    await run_in_threadpool(db.save_report, p.job_id, p.md + "\n## 에이전트 분석\n" + answer)
+    await run_in_threadpool(db.save_report, p.job_id, p.md + HEADER + answer)
     yield f"\n\n---\n💾 저장됨: job #{p.job_id} / 후속 질문: POST /agent/chat (thread_id={thread_id})\n"
 
 

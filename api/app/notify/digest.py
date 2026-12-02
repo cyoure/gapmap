@@ -4,9 +4,9 @@ D-day는 calc_dday 함수로 계산하고 문구도 여기서 만든다. n8n은 
 """
 from datetime import timedelta
 
+from app.clock import today_kst
 from app.db import store as db
 from app.gap.score import calc_dday
-from app.jobs.service import today_kst
 
 DISCORD_LIMIT = 2000  # Discord 메시지 최대 길이
 

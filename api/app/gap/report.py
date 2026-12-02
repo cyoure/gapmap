@@ -5,13 +5,14 @@ from collections.abc import AsyncIterator
 from langchain_core.prompts import ChatPromptTemplate
 from starlette.concurrency import run_in_threadpool
 
+from app.clock import today_kst
 from app.db import store as db
 from app.gap.career import check_career, required_years
 from app.gap.evidence import find_gaps
 from app.gap.schema import HAVE, SkillGap
-from app.gap.score import PREFERRED_WEIGHT, REQUIRED_WEIGHT, calc_match_score, study_order
+from app.gap.score import PREFERRED_WEIGHT, REQUIRED_WEIGHT, gap_score, study_order
 from app.jobs.schema import JobAnalysis
-from app.jobs.service import analyze, today_kst
+from app.jobs.service import analyze
 from app.llm import get_chat_model
 
 log = logging.getLogger("uvicorn.error")
@@ -104,8 +105,7 @@ def _prepare(text: str) -> Prepared:
     career, ratio = check_career(text, today_kst())
     if career:  # 경력 연차는 '경력' 줄에서 따로 다루므로 '기타 요건(점수 제외)'에서는 뺀다 (중복·모순 표시 방지)
         a = a.model_copy(update={"others": [o for o in a.others if required_years(o)[0] is None]})
-    score = calc_match_score([g.status == HAVE for g in gaps if g.kind == "required"] + ([ratio] if ratio is not None else []),
-                             [g.status == HAVE for g in gaps if g.kind == "preferred"])
+    score = gap_score(gaps, ratio)
     order = study_order(missing("required"), missing("preferred"))
     job_id = db.save_job(text, a.model_dump(mode="json"), [g.model_dump() for g in gaps], score)
     return Prepared(a, gaps, score, order, job_id, career, ratio)

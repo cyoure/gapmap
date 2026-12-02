@@ -8,12 +8,11 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 from langgraph.prebuilt import InjectedState
 
-from app.gap.evidence import _pattern
+from app.clock import today_kst
 from app.gap.schema import HAVE
 from app.gap.score import calc_dday as _dday
-from app.gap.score import calc_match_score as _score
-from app.jobs.normalize import canonical
-from app.jobs.service import today_kst
+from app.gap.score import gap_score
+from app.jobs.normalize import canonical, skill_pattern
 from app.rag import store
 
 # thread_id → 그 대화에서 분석한 공고 (Prepared). 도구가 상태 목록을 LLM에게서 받지 않고 여기서 직접 읽는다
@@ -57,12 +56,9 @@ def calc_match_score(
     missing = {g.name for g in p.gaps if g.status != HAVE}
     accepted, rejected = [], []
     for name in {canonical(n) for n in newly_have}:
-        (accepted if name in missing and _pattern(name).search(seen) else rejected).append(name)
+        (accepted if name in missing and skill_pattern(name).search(seen) else rejected).append(name)
 
-    have = lambda g: g.status == HAVE or g.name in accepted  # noqa: E731
-    career = [p.career_ratio] if p.career_ratio is not None else []  # 경력 충족 정도 (리포트 점수와 같은 식)
-    s = _score([have(g) for g in p.gaps if g.kind == "required"] + career,
-               [have(g) for g in p.gaps if g.kind == "preferred"])
+    s = gap_score(p.gaps, p.career_ratio, set(accepted))  # 리포트 점수와 같은 함수
     out = f"{s}점 (원래 {p.score}점)"
     if accepted:
         out += f" / 새 근거 반영: {', '.join(accepted)}"

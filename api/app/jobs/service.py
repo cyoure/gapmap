@@ -1,22 +1,15 @@
 """공고 분석 전체 흐름: 추출(LLM) → 정규화(사전·임베딩) → 마감일(함수)."""
 import logging
 import re
-from datetime import date, datetime, timedelta, timezone
 
+from app.clock import today_kst
 from app.jobs import company
 from app.jobs.deadline import parse_deadline
 from app.jobs.extract import extract
-from app.gap.evidence import _pattern
-from app.jobs.normalize import dictionary, normalize, spelled_in
+from app.jobs.normalize import dictionary, normalize, skill_pattern, spelled_in
 from app.jobs.schema import JobAnalysis, Skill
 
 log = logging.getLogger("uvicorn.error")
-
-KST = timezone(timedelta(hours=9))  # 컨테이너 시계는 UTC → 한국 날짜 기준으로 계산
-
-
-def today_kst() -> date:
-    return datetime.now(KST).date()
 
 
 def _in_text(phrase: str | None, text: str) -> bool:
@@ -46,7 +39,7 @@ def _grounded(skills: list[Skill], text: str) -> list[Skill]:
     aliases = dictionary()
     kept = []
     for s in skills:
-        if any(_pattern(n).search(text) for n in [s.raw, s.name, *aliases.get(s.name, [])]) or spelled_in(s.name, text):
+        if any(skill_pattern(n).search(text) for n in [s.raw, s.name, *aliases.get(s.name, [])]) or spelled_in(s.name, text):
             kept.append(s)
         else:
             log.warning("job analyze: skill not found in posting, discarded: %s", s.raw)

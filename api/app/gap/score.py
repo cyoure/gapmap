@@ -1,6 +1,7 @@
 """점수·공부 순서 계산. LLM 없이 순수 함수로 — 같은 입력이면 항상 같은 결과."""
 from datetime import date
 
+from app.gap.schema import HAVE, SkillGap
 
 REQUIRED_WEIGHT = 2  # 필수 기술 1개 = 우대 기술 2개만큼의 비중
 PREFERRED_WEIGHT = 1
@@ -14,6 +15,15 @@ def calc_match_score(required: list[float], preferred: list[float]) -> float | N
         return None
     got = REQUIRED_WEIGHT * sum(required) + PREFERRED_WEIGHT * sum(preferred)
     return round(got / total * 100, 1)
+
+
+def gap_score(gaps: list[SkillGap], career_ratio: float | None, newly_have: set[str] = frozenset()) -> float | None:
+    """기술별 판정 + 경력 충족 정도 → 매칭 점수. 리포트와 에이전트 도구가 같은 식을 쓰도록 한 곳에만 둔다.
+    경력 요건은 필수 항목 1개(부분 점수)로 친다. newly_have: 에이전트가 새로 근거를 확인한 기술."""
+    have = lambda g: g.status == HAVE or g.name in newly_have  # noqa: E731
+    career = [career_ratio] if career_ratio is not None else []
+    return calc_match_score([have(g) for g in gaps if g.kind == "required"] + career,
+                            [have(g) for g in gaps if g.kind == "preferred"])
 
 
 def study_order(required_missing: list[str], preferred_missing: list[str]) -> list[str]:

@@ -46,12 +46,17 @@ def _month(v) -> tuple[int, int]:
     return int(y), int(m)
 
 
+def _last_month(today: date) -> tuple[int, int]:
+    """재직 중인 경력은 지난달까지 센다 (이번 달은 아직 다 채우지 않음)."""
+    return (today.year, today.month - 1) if today.month > 1 else (today.year - 1, 12)
+
+
 def career_months(entries: list[dict], today: date) -> int:
     """경력 개월 수. 기간이 겹치면 한 번만 센다(달 단위 집합). 끝 달 포함, 재직 중이면 지난달까지."""
     months: set[tuple[int, int]] = set()
     for e in entries:
         y, m = _month(e["start"])
-        end = _month(e["end"]) if e.get("end") else (today.year, today.month - 1) if today.month > 1 else (today.year - 1, 12)
+        end = _month(e["end"]) if e.get("end") else _last_month(today)
         while (y, m) <= end:
             months.add((y, m))
             y, m = (y + 1, 1) if m == 12 else (y, m + 1)
