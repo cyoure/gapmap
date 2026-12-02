@@ -37,6 +37,7 @@ def _task(p: Prepared, posting: str) -> str:
         "required": {g.name: g.status for g in p.gaps if g.kind == "required"},
         "preferred": {g.name: g.status for g in p.gaps if g.kind == "preferred"},
         "score": p.score,
+        "career": p.career,  # 경력 연차 비교 결과 (함수로 계산됨)
     }
     # 확인할 기술은 함수가 골라서 명시한다 (작은 모델은 '근거 없음'만 골라내는 데 자주 실패)
     to_check = [g.name for g in p.gaps if g.kind == "required" and g.status != HAVE] or ["없음"]

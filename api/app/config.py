@@ -6,6 +6,8 @@ OLLAMA_MODEL = os.environ["OLLAMA_MODEL"]
 EMBED_MODEL = os.environ["EMBED_MODEL"]
 CHROMA_URL = os.environ["CHROMA_URL"]
 RESUME_DIR = os.environ["RESUME_DIR"]
+# 내 개발 경력 (직접 입력, 개인정보라 data/ 아래) — 공고의 요구 연차와 비교
+CAREER_FILE = os.environ.get("CAREER_FILE", "/data/career.yaml")
 DATABASE_URL = os.environ["DATABASE_URL"]  # compose가 POSTGRES_* 값으로 조립해서 넣어줌
 
 # GitHub MCP — 토큰이 비어 있으면 GitHub 도구 없이 동작

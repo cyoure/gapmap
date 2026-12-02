@@ -6,11 +6,12 @@ from langchain_core.prompts import ChatPromptTemplate
 from starlette.concurrency import run_in_threadpool
 
 from app.db import store as db
+from app.gap.career import career_line
 from app.gap.evidence import find_gaps
 from app.gap.schema import HAVE, SkillGap
 from app.gap.score import PREFERRED_WEIGHT, REQUIRED_WEIGHT, calc_match_score, study_order
 from app.jobs.schema import JobAnalysis
-from app.jobs.service import analyze
+from app.jobs.service import analyze, today_kst
 from app.llm import get_chat_model
 
 log = logging.getLogger("uvicorn.error")
@@ -31,7 +32,7 @@ def _cell(s: str | None) -> str:
     return (s or "").replace("|", "\\|")  # 마크다운 표가 깨지지 않게
 
 
-def render(a: JobAnalysis, gaps: list[SkillGap], score: float | None, order: list[str]) -> str:
+def render(a: JobAnalysis, gaps: list[SkillGap], score: float | None, order: list[str], career: str | None = None) -> str:
     """계산 결과 → 마크다운. LLM을 쓰지 않는 부분."""
     req = [g for g in gaps if g.kind == "required"]
     pref = [g for g in gaps if g.kind == "preferred"]
@@ -41,6 +42,8 @@ def render(a: JobAnalysis, gaps: list[SkillGap], score: float | None, order: lis
     lines.append(f"- 마감: {a.deadline or '정보 없음'}" + (f" (원문: {a.deadline_raw})" if a.deadline_raw else ""))
     lines.append(f"- **매칭 점수: {score if score is not None else '-'}점** "
                  f"(필수 {have(req)}/{len(req)} ×{REQUIRED_WEIGHT}, 우대 {have(pref)}/{len(pref)} ×{PREFERRED_WEIGHT})")
+    if career:
+        lines.append(career)
     fixed = [s for s in a.required + a.preferred if s.match == "spelling"]
     if fixed:
         lines.append("- 🔤 오타 보정: " + ", ".join(f"{_cell(s.raw)} → {s.name}" for s in fixed))
@@ -58,7 +61,7 @@ def render(a: JobAnalysis, gaps: list[SkillGap], score: float | None, order: lis
         lines.append(f"| {KIND[g.kind]} | {_cell(g.name)} | {mark} {g.status} | {_cell(basis)} |")
     if a.others:
         lines += ["", "**📋 기타 요건 (기술 아님 · 점수 제외)**: " + ", ".join(_cell(o) for o in a.others),
-                  "— 경력·도메인 경험·자격증은 이력서·코드로 판단할 수 없어 직접 확인하세요."]
+                  "— 도메인 경험·자격증은 이력서·코드로 판단할 수 없어 직접 확인하세요. (경력 연차는 위 '경력' 줄)"]
     if a.unverified:
         lines += ["", f"⚠️ **확인 필요 {len(a.unverified)}개 (점수 제외)**: "
                   + ", ".join(_cell(s.raw) for s in a.unverified),
@@ -74,9 +77,10 @@ def render(a: JobAnalysis, gaps: list[SkillGap], score: float | None, order: lis
 class Prepared:
     """계산까지 끝난 분석 결과 (Phase 3 리포트와 Phase 4 에이전트가 함께 사용)."""
 
-    def __init__(self, a: JobAnalysis, gaps: list[SkillGap], score: float | None, order: list[str], job_id: int):
-        self.a, self.gaps, self.score, self.order, self.job_id = a, gaps, score, order, job_id
-        self.md = render(a, gaps, score, order)
+    def __init__(self, a: JobAnalysis, gaps: list[SkillGap], score: float | None, order: list[str], job_id: int,
+                 career: str | None):
+        self.a, self.gaps, self.score, self.order, self.job_id, self.career = a, gaps, score, order, job_id, career
+        self.md = render(a, gaps, score, order, career)
 
 
 def _drop_hidden(a: JobAnalysis, hidden: set[str]) -> JobAnalysis:
@@ -96,7 +100,8 @@ def _prepare(text: str) -> Prepared:
                              [g.status == HAVE for g in gaps if g.kind == "preferred"])
     order = study_order(missing("required"), missing("preferred"))
     job_id = db.save_job(text, a.model_dump(mode="json"), [g.model_dump() for g in gaps], score)
-    return Prepared(a, gaps, score, order, job_id)
+    career = career_line(text, today_kst())  # 요구 연차는 원문에서 정규식, 비교는 함수 (점수에는 넣지 않음)
+    return Prepared(a, gaps, score, order, job_id, career)
 
 
 async def prepare(text: str) -> Prepared | str:
