@@ -20,4 +20,5 @@ ddgs>=9.0
 # Phase 6 — 이미지·PDF 공고 OCR
 pytesseract>=0.3.13
 pillow>=10.0
+numpy>=1.26                     # 표 선 찾기 (chromadb와 함께 이미 설치되지만 직접 쓰므로 명시)
 python-multipart>=0.0.9         # FastAPI 파일 업로드(UploadFile)에 필요

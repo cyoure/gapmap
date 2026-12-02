@@ -6,6 +6,7 @@ OCR은 오타가 잦아서("Spring" → "Sprlng"), 기술명이 틀리면 갭 �
 import io
 import re
 
+import numpy as np
 import pytesseract
 from PIL import Image, ImageOps
 from pypdf import PdfReader
@@ -22,15 +23,100 @@ class OcrError(ValueError):
     pass
 
 
+# --- 표 나누기 ---
+# 표로 된 공고를 통째로 읽으면 Tesseract가 가로줄 단위로 읽어 옆 칸 글자가 한 줄에 섞인다
+# ("서버 보안패치 ... ㆍ서버관리 경력 5년 이상"). 표 선을 찾아 칸마다 따로 읽으면 섞이지 않는다.
+# 표 선은 연회색이라 이진화(160)하면 지워지므로, 이진화 전 회색조 "원본 크기"에서 찾는다.
+# (먼저 키우면 선이 번져서, 잘라낸 칸 가장자리에 남은 흐린 선이 글자로 읽힘: PHP → "마10")
+BG_DIFF = 8       # 배경색(가장 흔한 밝기)과 이만큼 다르면 배경이 아님 → 흰 배경의 연회색 선, 회색 머리글 안의 선 모두 잡힘
+LINE_RATIO = 0.8  # 한 줄의 80% 이상이 배경이 아니면 표 선
+LINE_MAX = 6      # 이보다 두꺼운 덩어리는 선이 아니라 색칠된 행·열(회색 머리글) → 따로 한 칸으로
+MIN_CELL = 15     # 이보다 좁은 틈은 칸으로 치지 않음 (원본 픽셀)
+EDGE = 2          # 칸을 자를 때 선 옆을 조금 더 깎음 (선 잔상 방지)
+PAD = 30          # 잘라낸 칸 둘레에 배경색 여백 — Tesseract는 글자가 가장자리에 붙으면 인식이 흔들림
+HEADER_MAX = 20   # 첫 줄 칸들이 이보다 짧은 한 줄짜리면 머리글로 보고 아래 칸에 붙인다
+
+
+def _read(img: Image.Image, psm: int) -> str:
+    """psm 4: 크기가 다른 글줄이 이어진 한 단(공고 전체) / psm 6: 고른 글자 덩어리 하나(표의 한 칸).
+    흑백 이진화 — 연한 색 배경·회색 글씨 공고에서 글자 경계가 또렷해짐 (표 칸에서도 배율 16개 중 12개 정확 vs 안 하면 10개)."""
+    img = ImageOps.autocontrast(img).point(lambda p: 255 if p > 160 else 0)
+    return pytesseract.image_to_string(img, lang=config.OCR_LANG, config=f"--psm {psm}").strip()
+
+
+def _not_bg(px: np.ndarray) -> np.ndarray:
+    """배경(가장 흔한 밝기)과 다른 픽셀 = True."""
+    bg = np.bincount(px.ravel()).argmax()
+    return np.abs(px.astype(int) - int(bg)) > BG_DIFF
+
+
+def _spans(mask: np.ndarray, axis: int) -> list[tuple[int, int]]:
+    """선과 선 사이 구간 = 칸. axis=1이면 가로선으로 행을, axis=0이면 세로선으로 열을 나눈다.
+    두꺼운 덩어리(색칠된 머리글 행)는 경계로만 쓰고 그 자체를 한 칸으로 둔다."""
+    groups: list[list[int]] = []
+    for i in np.flatnonzero(mask.mean(axis=axis) >= LINE_RATIO):
+        if groups and i - groups[-1][1] <= 1:
+            groups[-1][1] = i
+        else:
+            groups.append([i, i])
+    spans, start = [], 0
+    for a, b in groups:
+        if a - start >= MIN_CELL:
+            spans.append((start, a))
+        if b - a >= LINE_MAX:  # 선이 아니라 색칠된 칸
+            spans.append((a, b + 1))
+        start = b + 1
+    if mask.shape[1 - axis] - start >= MIN_CELL:
+        spans.append((start, mask.shape[1 - axis]))
+    return spans
+
+
+def _table_cells(gray: Image.Image) -> list[list[Image.Image]] | None:
+    """가로선으로 행을, 행마다 (그 행의 배경색 기준으로) 세로선으로 칸을 나눈다. 세로선이 없으면 표가 아님 → None."""
+    px = np.asarray(gray)
+    rows = []
+    for y0, y1 in _spans(_not_bg(px), 1):
+        band = _not_bg(px[y0:y1])
+        cells = []
+        for x0, x1 in _spans(band, 0):
+            if not band[:, x0:x1].any():  # 빈 칸
+                continue
+            box = (x0 + EDGE * (x0 > 0), y0 + EDGE * (y0 > 0), x1 - EDGE * (x1 < gray.width), y1 - EDGE * (y1 < gray.height))
+            cells.append(gray.crop(box))
+        rows.append(cells)
+    return rows if any(len(r) > 1 for r in rows) else None
+
+
+def _scaled(img: Image.Image, scale: float) -> Image.Image:
+    return img if scale <= 1 else img.resize((int(img.width * scale), int(img.height * scale)), Image.LANCZOS)
+
+
+def _padded(cell: Image.Image) -> Image.Image:
+    bg = int(np.bincount(np.asarray(cell).ravel()).argmax())
+    return ImageOps.expand(cell, PAD, fill=bg)
+
+
+def _ocr_table(rows: list[list[Image.Image]], scale: float) -> str:
+    texts = [[_read(_scaled(_padded(cell), scale), 6) for cell in row] for row in rows]
+    head = texts[0]
+    # 첫 줄이 "담당업무 | 자격요건 | 우대사항" 같은 머리글이면 아래 칸마다 붙인다 → LLM이 필수/우대를 구분
+    use_head = len(texts) > 1 and all(len(h) <= HEADER_MAX and "\n" not in h for h in head)
+    out = []
+    for r, row in enumerate(texts):
+        for c, t in enumerate(row):
+            if not t:
+                continue
+            if use_head and r > 0 and len(row) == len(head) and head[c]:
+                t = f"[{head[c]}]\n{t}"
+            out.append(t)
+    return "\n\n".join(out)
+
+
 def _ocr_image(img: Image.Image) -> str:
     img = ImageOps.exif_transpose(img).convert("L")  # 회색조
-    if img.width < MIN_WIDTH:
-        scale = MIN_WIDTH / img.width
-        img = img.resize((MIN_WIDTH, int(img.height * scale)), Image.LANCZOS)
-    # 흑백 이진화 — 연한 색 배경·회색 글씨 공고에서 글자 경계가 또렷해짐
-    img = ImageOps.autocontrast(img).point(lambda p: 255 if p > 160 else 0)
-    # psm 4: "크기가 다른 글줄이 세로로 이어진 한 단" — 제목·목록이 위아래로 이어진 공고 형태에 맞음
-    return pytesseract.image_to_string(img, lang=config.OCR_LANG, config="--psm 4")
+    scale = MIN_WIDTH / img.width  # 작은 이미지는 폭 2400 기준으로 키움 (표면 칸마다 같은 배율)
+    rows = _table_cells(img)  # 표 선은 원본 크기에서 찾는다
+    return _ocr_table(rows, scale) if rows else _read(_scaled(img, scale), 4)
 
 
 def _clean(text: str) -> str:
