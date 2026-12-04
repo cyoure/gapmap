@@ -6,6 +6,9 @@ services:
     volumes:
       - ollama_data:/root/.ollama   # 받은 모델(수 GB)을 컨테이너 재생성 후에도 유지
     restart: unless-stopped
+    environment:
+      OLLAMA_KEEP_ALIVE: 30m        # 기본 5분이면 모델이 내려가 다시 올리는 데 10~60초 (CPU·디스크)
+      OLLAMA_NUM_PARALLEL: 1        # 혼자 쓰므로 1 — 동시 요청용 컨텍스트 메모리를 잡지 않는다
     # GPU 없음(AMD 내장 그래픽) → CPU 추론. NVIDIA GPU가 생기면 deploy.resources 추가
 
   chroma:

@@ -23,7 +23,7 @@ def build(tools: list):
     if any(t.name == "search_my_code" for t in tools):
         system += "\n" + GITHUB_RULE
 
-    llm = get_chat_model(temperature=0, num_ctx=8192, num_predict=1024).bind_tools(tools)
+    llm = get_chat_model(temperature=0, num_predict=1024).bind_tools(tools)
 
     async def agent(state: MessagesState):
         # 시스템 지시는 매번 앞에 붙인다 (대화 기록에는 저장하지 않음)

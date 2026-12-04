@@ -76,7 +76,10 @@ async def run(thread_id: str, message: str) -> AsyncIterator[str]:
                     yield f"\n🔧 {call['name']}({args})\n"
             elif "tools" in data:  # 도구 실행 결과 (짧게만)
                 for m in data["tools"]["messages"]:
-                    yield f"   ↳ {str(m.content)[:120].replace(chr(10), ' ')}…\n"
+                    if m.name == "search_resume":  # 이력서 본문은 화면에 찍지 않는다 (에이전트만 읽음)
+                        yield "   ↳ 이력서 문단을 읽음 (개인정보라 내용은 표시 안 함)\n"
+                    else:
+                        yield f"   ↳ {str(m.content)[:120].replace(chr(10), ' ')}…\n"
     except GraphRecursionError:
         yield f"\n[중단] 도구 호출이 {RECURSION_LIMIT}단계를 넘어 멈췄습니다.\n"
     except Exception as e:

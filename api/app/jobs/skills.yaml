@@ -46,7 +46,7 @@ Ruby on Rails: [Rails, 레일즈]
 
 # --- 프론트엔드·모바일 ---
 React: [React.js, ReactJS, 리액트]
-Vue.js: [Vue, VueJS, 뷰]
+Vue.js: [Vue, VueJS, 뷰JS]  # "뷰"는 웹뷰·리뷰에 걸려서 뺌
 Angular: [앵귤러]
 Next.js: [NextJS, 넥스트]
 jQuery: [제이쿼리]

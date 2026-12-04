@@ -13,7 +13,10 @@ SNIPPET = 40  # 근거 문장 앞뒤로 보여줄 글자 수
 
 
 def _snippet(text: str, m: re.Match) -> str:
-    s = text[max(0, m.start() - SNIPPET) : m.end() + SNIPPET]
+    # 기술명이 있는 '그 줄'까지만: 앞뒤 줄에는 면허·합격 이력 같은 무관한 개인정보가 있을 수 있다 (발표 화면에 노출됨)
+    start = max(text.rfind("\n", 0, m.start()) + 1, m.start() - SNIPPET)
+    end = text.find("\n", m.end())
+    s = text[start : min(end if end >= 0 else len(text), m.end() + SNIPPET)]
     return "…" + re.sub(r"\s+", " ", s).strip() + "…"
 
 
@@ -47,6 +50,6 @@ def find_gaps(analysis: JobAnalysis, overrides: dict[str, str]) -> list[SkillGap
         else:
             hint = near["score"] >= HINT_THRESHOLD
             gaps.append(SkillGap(name=name, kind=kind, status=NO_EVIDENCE, source="resume",
-                                 hint=re.sub(r"\s+", " ", near["text"])[:80] + "…" if hint else None,
+                                 hint=f"{near['source']}에 비슷한 내용" if hint else None,
                                  hint_score=near["score"] if hint else None))
     return gaps

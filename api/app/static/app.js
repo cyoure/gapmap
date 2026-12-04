@@ -16,7 +16,18 @@ async function checkHealth() {
   }
 }
 
+let timer = null;  // CPU 추론은 첫 결과까지 1~3분 걸린다 → 멈춘 게 아니라는 걸 초 단위로 보여준다
+function showElapsed(busy) {
+  clearInterval(timer);
+  if (!busy) { $("elapsed").textContent = ""; return; }
+  const start = Date.now();
+  const tick = () => { $("elapsed").textContent = `⏱ ${Math.round((Date.now() - start) / 1000)}초 · 첫 결과까지 1~3분 걸려요`; };
+  tick();
+  timer = setInterval(tick, 1000);
+}
+
 function setBusy(busy) {
+  showElapsed(busy);
   for (const id of ["btn-report", "btn-agent"]) $(id).disabled = busy;
   $("btn-stop").disabled = !busy;
   $("chat").querySelector("button").disabled = busy;

@@ -31,10 +31,10 @@ def _key(name: str) -> str:
 def skill_pattern(name: str) -> re.Pattern:
     """기술명이 글 속에 '실제로 나왔는지' 찾는 정규식. 'Spring Boot' → SpringBoot, spring-boot, Spring.Boot 모두 매칭.
     영문 앞뒤 경계를 둬서 'Java'가 'JavaScript'에, 'Go'가 'Google'에 걸리지 않게 한다.
-    (한글 뒤의 조사는 허용: 'JPA로', '스프링부트를' / 뒤에 붙은 버전 숫자도 허용: 'Java8', 'C++17')
+    (한글 뒤의 조사는 허용: 'JPA로', '스프링부트를' / 뒤에 붙은 버전 숫자도 허용: 'Java8', 'C++17'. 'C'가 'C#'·'C++'에 걸리지 않게)
     쓰는 곳: 공고 원문 대조(service), 이력서 근거(evidence), 에이전트 근거 확인(tools)."""
     parts = [re.escape(p) for p in re.split(r"[\s.\-/]+", name.strip()) if p]
-    return re.compile(r"(?<![A-Za-z0-9])" + r"[\s.\-/]?".join(parts) + r"(?!\d*[A-Za-z])", re.I)
+    return re.compile(r"(?<![A-Za-z0-9])" + r"[\s.\-/]?".join(parts) + r"(?!\d*[A-Za-z]|#|\+\+)", re.I)
 
 
 def _dict_match(raw: str, lookup: dict) -> str | None:

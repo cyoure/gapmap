@@ -17,6 +17,8 @@ from app.llm import get_chat_model
 
 log = logging.getLogger("uvicorn.error")
 
+GUIDE_TOP = 3  # AI 가이드는 앞의 3개만 — 전부 쓰면 CPU에서 3분 넘게 걸리고 출력 상한에 걸려 문장이 잘린다
+
 KIND = {"required": "필수", "preferred": "우대"}
 
 ADVICE_PROMPT = ChatPromptTemplate.from_messages([
@@ -24,8 +26,9 @@ ADVICE_PROMPT = ChatPromptTemplate.from_messages([
 규칙:
 - 주어진 '공부할 기술'만, 주어진 순서 그대로 번호 목록으로 씁니다. 기술을 추가하거나 순서를 바꾸지 않습니다.
 - 기술마다 2~3문장: 이 공고에서 왜 필요한지, 이미 보유한 기술과 연결해서 무엇부터 해보면 좋은지.
+- '이미 보유한 기술'에 적힌 것만 경험이 있다고 씁니다. '경험 없는 기술'은 처음 배우는 것으로 씁니다.
 - 점수, 날짜, 합격 가능성은 언급하지 않습니다."""),
-    ("human", "회사: {company}\n이미 보유한 기술: {have}\n공부할 기술(이 순서대로): {order}"),
+    ("human", "회사: {company}\n이미 보유한 기술: {have}\n경험 없는 기술: {missing}\n공부할 기술(이 순서대로): {order}"),
 ])
 
 
@@ -132,13 +135,15 @@ async def stream_report(text: str) -> AsyncIterator[str]:
     yield md
 
     advice = ""
+    guide_title = "\n## 공부 가이드 (AI 작성" + (f" · 먼저 할 {GUIDE_TOP}개" if len(order) > GUIDE_TOP else "") + ")\n\n"
     if order:
-        yield "\n## 공부 가이드 (AI 작성)\n\n"
+        yield guide_title
         llm = get_chat_model(temperature=0.3, num_predict=1024)
         prompt = ADVICE_PROMPT.format_messages(
             company=a.company or "미상",
             have=", ".join(g.name for g in gaps if g.status == HAVE) or "없음",
-            order=", ".join(order),
+            missing=", ".join(order),
+            order=", ".join(order[:GUIDE_TOP]),
         )
         try:
             async for chunk in llm.astream(prompt):
@@ -148,5 +153,5 @@ async def stream_report(text: str) -> AsyncIterator[str]:
         except Exception as e:
             yield f"\n[오류] 공부 가이드 생성 실패: {type(e).__name__}\n"
 
-    await run_in_threadpool(db.save_report, job_id, md + ("\n## 공부 가이드 (AI 작성)\n\n" + advice if advice else ""))
+    await run_in_threadpool(db.save_report, job_id, md + (guide_title + advice if advice else ""))
     yield f"\n\n---\n💾 저장됨: job #{job_id}\n"

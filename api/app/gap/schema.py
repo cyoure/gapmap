@@ -16,7 +16,7 @@ class SkillGap(BaseModel):
     source: Literal["resume", "user"]  # 자동 판정(이력서) / 사용자가 직접 수정
     evidence: str | None = None  # 보유 근거: 이력서에서 기술명이 나온 부분
     evidence_file: str | None = None
-    hint: str | None = None  # 근거 없음일 때: 의미상 가장 가까운 이력서 문단 (참고용)
+    hint: str | None = None  # 근거 없음일 때: 의미상 비슷한 내용이 있는 파일 (본문은 개인정보라 안 보여줌)
     hint_score: float | None = None
 
 

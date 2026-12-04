@@ -1,5 +1,4 @@
 """에이전트 로컬 도구. 계산은 LLM이 아니라 여기 함수가 한다 (Function Calling)."""
-from datetime import date
 from typing import Annotated
 
 from ddgs import DDGS
@@ -33,10 +32,14 @@ def web_search(query: str) -> str:
     이력서 내용은 절대 검색어에 넣지 않는다."""
     # ddgs(구 duckduckgo-search) 기본(auto) 백엔드: DuckDuckGo가 봇 확인(202)으로 막으면 다른 엔진으로 넘어감.
     # region="kr-kr"은 결과 0건이 잦아서 전 세계(wt-wt) — 한글 검색어도 결과가 나옴 (2026-11-18 확인)
-    try:
-        results = DDGS().text(query[:100], region="wt-wt", max_results=5)  # 외부로 나가는 건 검색어뿐
-    except Exception as e:
-        return f"검색 실패({type(e).__name__}). 다른 검색어로 다시 시도하거나 모른다고 답하세요."
+    # auto는 엔진을 무작위로 골라서 가끔 없는 주소(wt.wikipedia.org)로 실패한다 → 3번까지 다시 시도 (2026-12-04)
+    for attempt in range(3):
+        try:
+            results = DDGS().text(query[:100], region="wt-wt", max_results=5)  # 외부로 나가는 건 검색어뿐
+            break
+        except Exception as e:
+            if attempt == 2:
+                return f"검색 실패({type(e).__name__}). 다른 검색어로 다시 시도하거나 모른다고 답하세요."
     return "\n".join(f"- {r['title']}: {r['body'][:200]}" for r in results) or "결과 없음"
 
 
@@ -68,12 +71,13 @@ def calc_match_score(
 
 
 @tool
-def calc_dday(deadline: str) -> str:
-    """마감일(YYYY-MM-DD)까지 오늘 기준 남은 날 수를 계산한다. 날짜 계산은 반드시 이 도구를 쓴다."""
-    try:
-        d = _dday(date.fromisoformat(deadline), today_kst())
-    except ValueError:
-        return "날짜 형식이 잘못됐습니다. YYYY-MM-DD로 주세요."
+def calc_dday(config: RunnableConfig) -> str:
+    """이 공고의 마감일까지 오늘 기준 남은 날 수를 계산한다. 날짜 계산은 반드시 이 도구를 쓴다. 인자는 없다."""
+    # 마감일을 LLM에게서 받지 않는다: 마감일 없는 공고에서 '2023-12-04'를 지어내 넘긴 적이 있음 (2026-12-04)
+    p = CONTEXT.get(config["configurable"]["thread_id"])
+    if p is None or p.a.deadline is None:
+        return "공고에 마감일이 없습니다. D-day를 쓰지 마세요."
+    d = _dday(p.a.deadline, today_kst())
     return f"D-{d}" if d > 0 else ("오늘 마감 (D-day)" if d == 0 else f"마감 {-d}일 지남")
 
 

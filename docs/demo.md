@@ -68,7 +68,7 @@
 
 **당일 (시작 10분 전)**
 - [ ] 다른 무거운 프로그램 종료 (메모리 확보 — Ollama가 CPU·RAM을 많이 씀)
-- [ ] 모델 미리 깨우기: `curl -N "http://localhost:8000/chat?q=안녕"` (첫 호출은 모델 로딩으로 느림)
+- [ ] 모델 미리 깨우기: `curl -N "http://localhost:8000/chat?q=안녕"` (첫 호출은 모델 로딩으로 느림), 임베딩 모델도: `curl "http://localhost:8000/resume/search?q=JPA"` — 둘 다 30분 동안 메모리에 남음
 - [ ] 탭 미리 열기: 웹 화면(8000), n8n(5679), Discord, 터미널(`docker compose logs -f api`)
 - [ ] 공고 A·B·C 텍스트를 메모장에 준비
 

@@ -40,7 +40,6 @@ def extract(text: str) -> tuple[JobExtraction, int]:
     """(추출 결과, 시도 횟수)를 돌려준다."""
     llm = get_chat_model(
         temperature=0,  # 같은 공고 → 같은 결과
-        num_ctx=8192,  # Ollama 기본 컨텍스트(2048)로는 긴 공고가 잘림
         num_predict=1024,  # 출력 상한: 무한 생성되면 잘린 JSON → 검증 실패 → 재시도로 처리
         format=JobExtraction.model_json_schema(),  # 출력 형식 자체를 스키마로 제한
     )

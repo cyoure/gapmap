@@ -32,6 +32,32 @@ def _split_not_tech(skills: list[Skill]) -> tuple[list[Skill], list[str]]:
     return tech, others
 
 
+_HEADING = re.compile(r"우대|자격\s*요건|지원\s*자격|필수")
+
+
+def _rescue(others: list[str], text: str, known: set[str]) -> tuple[list[Skill], list[Skill], list[str]]:
+    """LLM이 '기술 아님'으로 보낸 문장에 사전의 기술이 있으면 되살린다 ("REST API 설계 경험" → REST API).
+    (필수, 우대, 남은 기타 요건). 필수/우대는 원문에서 그 문장 바로 앞에 나온 제목으로 정한다.
+    한글·두 글자 이하 동의어는 뺀다: '뷰'가 '코드 리뷰'에, 'C'가 'C레벨'에 걸림."""
+    names = sorted(((n, canon) for canon, al in dictionary().items() for n in [canon, *al]
+                    if n.isascii() and len(n) >= 3), key=lambda x: -len(x[0]))  # 긴 이름부터 (Spring Boot > Spring)
+    required, preferred, rest = [], [], []
+    for o in others:
+        pos, left, hits = text.find(o), o, []
+        if pos >= 0 and not re.search(r"자격|기사$", o):  # "AWS 자격증"은 기술 요건이 아님
+            for n, canon in names:
+                left, cnt = skill_pattern(n).subn(" ", left)
+                if cnt and canon not in known:
+                    known = known | {canon}
+                    hits.append(Skill(name=canon, raw=o, match="dict"))
+        if not hits:
+            rest.append(o)
+            continue
+        headings = _HEADING.findall(text[:pos])
+        (preferred if headings and headings[-1] == "우대" else required).extend(hits)
+    return required, preferred, rest
+
+
 def _grounded(skills: list[Skill], text: str) -> list[Skill]:
     """원문에 실제로 나온 기술만 남긴다 (LLM이 지어낸 기술 제거).
     LLM이 표기를 바꿨을 수 있어(스프링부트 → Spring Boot) 원문 표기·정규화 이름·동의어 중 하나만 있으면 인정.
@@ -60,6 +86,8 @@ def analyze(text: str) -> JobAnalysis:
     required, others_r = _split_not_tech(required)
     preferred, others_p = _split_not_tech(preferred)
     others = list(dict.fromkeys([*ext.others, *others_r, *others_p]))  # 순서 유지 중복 제거
+    more_r, more_p, others = _rescue(others, text, {s.name for s in required + preferred})
+    required, preferred = required + more_r, preferred + more_p
     verified = lambda skills: [s for s in skills if s.match != "none"]  # noqa: E731
     unverified = [s for s in required + preferred if s.match == "none"]
 
