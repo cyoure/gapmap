@@ -34,6 +34,7 @@ services:
 
   api:
     build: ./api
+    restart: unless-stopped  # PC 재부팅 후에도 자동 시작 (n8n 아침 알림이 api를 호출)
     ports:
       - "8000:8000"
     env_file: .env

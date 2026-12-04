@@ -44,8 +44,10 @@ async function streamInto(url, body, prefix = "") {
       const { value, done } = await reader.read();
       if (done) break;
       text += decoder.decode(value, { stream: true });
+      // 맨 아래를 보고 있을 때만 따라 내려간다 (위로 올려 표를 읽는 중이면 그대로)
+      const follow = out.scrollHeight - out.scrollTop - out.clientHeight < 40;
       out.innerHTML = renderMarkdown(text);
-      out.scrollTop = out.scrollHeight;
+      if (follow) out.scrollTop = out.scrollHeight;
     }
   } catch (e) {
     text += e.name === "AbortError" ? "\n\n[중단됨]\n" : `\n\n[오류] ${e.message}\n`;

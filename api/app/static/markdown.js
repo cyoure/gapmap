@@ -39,7 +39,8 @@ function renderMarkdown(text) {
       closeList(); out.push(`<h${m[1].length + 1}>${inline(m[2])}</h${m[1].length + 1}>`);
     } else if ((m = line.match(/^\s*(\d+)\.\s+(.*)/)) || (m = line.match(/^\s*[-*]\s+(.*)/))) {
       const kind = m.length === 3 ? "ol" : "ul";
-      if (list !== kind) { closeList(); out.push(`<${kind}>`); list = kind; }
+      // 항목 사이에 빈 줄·설명이 끼어 목록이 끊겨도 원문 번호를 이어간다 (전부 "1."로 나오지 않게)
+      if (list !== kind) { closeList(); out.push(kind === "ol" ? `<ol start="${m[1]}">` : "<ul>"); list = kind; }
       out.push(`<li>${inline(m[m.length - 1])}</li>`);
     } else if (/^-{3,}$/.test(line)) {
       closeList(); out.push("<hr>");

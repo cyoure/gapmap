@@ -3,6 +3,7 @@
   --accent: #2f6fed; --ok: #1f9d55; --warn: #b7791f;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }  /* .row의 display:flex가 hidden 속성을 덮어쓰지 않게 */
 body { margin: 0; font: 15px/1.6 system-ui, "Malgun Gothic", sans-serif; background: var(--bg); color: var(--text); }
 
 header { display: flex; align-items: center; justify-content: space-between; padding: 14px 24px;
