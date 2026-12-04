@@ -70,15 +70,20 @@ def calc_match_score(
     return out
 
 
+def dday_text(p) -> str | None:
+    """분석된 공고의 D-day 문구. 마감일이 없으면 None. (calc_dday 도구와 후속 질문이 함께 사용)"""
+    if p.a.deadline is None:
+        return None
+    d = _dday(p.a.deadline, today_kst())
+    return f"D-{d}" if d > 0 else ("오늘 마감 (D-day)" if d == 0 else f"마감 {-d}일 지남")
+
+
 @tool
 def calc_dday(config: RunnableConfig) -> str:
     """이 공고의 마감일까지 오늘 기준 남은 날 수를 계산한다. 날짜 계산은 반드시 이 도구를 쓴다. 인자는 없다."""
     # 마감일을 LLM에게서 받지 않는다: 마감일 없는 공고에서 '2023-12-04'를 지어내 넘긴 적이 있음 (2026-12-04)
     p = CONTEXT.get(config["configurable"]["thread_id"])
-    if p is None or p.a.deadline is None:
-        return "공고에 마감일이 없습니다. D-day를 쓰지 마세요."
-    d = _dday(p.a.deadline, today_kst())
-    return f"D-{d}" if d > 0 else ("오늘 마감 (D-day)" if d == 0 else f"마감 {-d}일 지남")
+    return (p and dday_text(p)) or "공고에 마감일이 없습니다. D-day를 쓰지 마세요."
 
 
 LOCAL_TOOLS = [search_resume, web_search, calc_match_score, calc_dday]
