@@ -77,18 +77,29 @@ def render(a: JobAnalysis, gaps: list[SkillGap], score: float | None, order: lis
 
     lines += ["", "## 공부 순서", ""]
     kind_of = {g.name: KIND[g.kind] for g in gaps}
-    lines += [f"{i}. {name} ({kind_of[name]})" for i, name in enumerate(order, 1)] or ["모든 기술의 근거가 있습니다. 🎉"]
+    lines += [f"{i}. {name} ({kind_of[name]})" for i, name in enumerate(order, 1)] or [
+        "모든 기술의 근거가 있습니다. 🎉" if gaps else "공고에서 비교할 기술을 찾지 못했습니다."]
     return "\n".join(lines) + "\n"
+
+
+class NoRequirements(Exception):
+    """요건을 하나도 못 찾음 (공고가 아닌 글 등) → 분석·저장하지 않고 안내만 한다."""
 
 
 class Prepared:
     """계산까지 끝난 분석 결과 (Phase 3 리포트와 Phase 4 에이전트가 함께 사용)."""
 
-    def __init__(self, a: JobAnalysis, gaps: list[SkillGap], score: float | None, order: list[str], job_id: int,
+    def __init__(self, a: JobAnalysis, gaps: list[SkillGap], score: float | None, order: list[str], text: str,
                  career: str | None, career_ratio: float | None):
-        self.a, self.gaps, self.score, self.order, self.job_id = a, gaps, score, order, job_id
+        self.a, self.gaps, self.score, self.order, self.text = a, gaps, score, order, text
         self.career, self.career_ratio = career, career_ratio
         self.md = render(a, gaps, score, order, career, career_ratio)
+
+    def save(self, report: str) -> int:
+        """리포트가 끝까지 나온 뒤에 부른다 → 사용자가 '중단'한 공고는 저장되지 않아 통계에 섞이지 않는다."""
+        job_id = db.save_job(self.text, self.a.model_dump(mode="json"), [g.model_dump() for g in self.gaps], self.score)
+        db.save_report(job_id, report)
+        return job_id
 
 
 def _drop_hidden(a: JobAnalysis, hidden: set[str]) -> JobAnalysis:
@@ -100,8 +111,10 @@ def _drop_hidden(a: JobAnalysis, hidden: set[str]) -> JobAnalysis:
 
 
 def _prepare(text: str) -> Prepared:
-    """공고 분석 → 근거 판정 → 점수·순서 계산 → DB 저장. LLM은 추출에만 쓰고 나머지는 함수."""
+    """공고 분석 → 근거 판정 → 점수·순서 계산. LLM은 추출에만 쓰고 나머지는 함수."""
     a = _drop_hidden(analyze(text), set(db.hidden_skills()))
+    if not (a.required or a.preferred or a.unverified or a.others):
+        raise NoRequirements
     gaps = find_gaps(a, db.get_overrides())
     missing = lambda kind: [g.name for g in gaps if g.kind == kind and g.status != HAVE]  # noqa: E731
     # 경력: 요구 연차는 원문에서 정규식, 비교는 함수. 경력 요건 = 필수 항목 1개(부분 점수)로 점수에 포함
@@ -110,8 +123,7 @@ def _prepare(text: str) -> Prepared:
         a = a.model_copy(update={"others": [o for o in a.others if required_years(o)[0] is None]})
     score = gap_score(gaps, ratio)
     order = study_order(missing("required"), missing("preferred"))
-    job_id = db.save_job(text, a.model_dump(mode="json"), [g.model_dump() for g in gaps], score)
-    return Prepared(a, gaps, score, order, job_id, career, ratio)
+    return Prepared(a, gaps, score, order, text, career, ratio)
 
 
 async def prepare(text: str) -> Prepared | str:
@@ -119,6 +131,8 @@ async def prepare(text: str) -> Prepared | str:
     try:
         # analyze·DB·Chroma는 동기(blocking) 함수 → 스레드풀에서 실행해 이벤트 루프를 막지 않는다
         return await run_in_threadpool(_prepare, text)
+    except NoRequirements:
+        return "⚠️ 채용공고의 자격요건을 찾지 못했어요. 공고 본문(자격요건·우대사항)을 붙여넣었는지 확인해 주세요. (저장하지 않음)\n"
     except Exception as e:
         log.warning("gap prepare failed: %s", type(e).__name__)
         hint = " (이력서를 먼저 POST /resume/ingest 했는지 확인하세요)" if "NotFound" in type(e).__name__ else ""
@@ -131,7 +145,7 @@ async def stream_report(text: str) -> AsyncIterator[str]:
     if isinstance(p, str):
         yield p
         return
-    a, gaps, order, job_id, md = p.a, p.gaps, p.order, p.job_id, p.md
+    a, gaps, order, md = p.a, p.gaps, p.order, p.md
     yield md
 
     advice = ""
@@ -153,5 +167,5 @@ async def stream_report(text: str) -> AsyncIterator[str]:
         except Exception as e:
             yield f"\n[오류] 공부 가이드 생성 실패: {type(e).__name__}\n"
 
-    await run_in_threadpool(db.save_report, job_id, md + (guide_title + advice if advice else ""))
+    job_id = await run_in_threadpool(p.save, md + (guide_title + advice if advice else ""))
     yield f"\n\n---\n💾 저장됨: job #{job_id}\n"

@@ -159,7 +159,7 @@ async def agent_report(req: AnalyzeRequest):
 @app.post("/agent/chat")
 async def agent_chat(req: ChatRequest):
     """같은 thread_id로 후속 질문 — 앞의 공고·분석 내용을 기억한다 (LangGraph 메모리)."""
-    return StreamingResponse(agent.run(req.thread_id, req.message), media_type="text/plain; charset=utf-8")
+    return StreamingResponse(agent.chat(req.thread_id, req.message), media_type="text/plain; charset=utf-8")
 
 
 @app.get("/stats")

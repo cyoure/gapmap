@@ -11,7 +11,6 @@ from starlette.concurrency import run_in_threadpool
 from app.agent.graph import build
 from app.agent.mcp import load_github_tools
 from app.agent.tools import CONTEXT, LOCAL_TOOLS
-from app.db import store as db
 from app.gap.report import Prepared, prepare
 from app.gap.schema import HAVE
 
@@ -101,8 +100,17 @@ async def stream_agent_report(text: str, thread_id: str) -> AsyncIterator[str]:
     async for piece in run(thread_id, _task(p, text)):
         answer += piece
         yield piece
-    await run_in_threadpool(db.save_report, p.job_id, p.md + HEADER + answer)
-    yield f"\n\n---\n💾 저장됨: job #{p.job_id} / 후속 질문: POST /agent/chat (thread_id={thread_id})\n"
+    job_id = await run_in_threadpool(p.save, p.md + HEADER + answer)
+    yield f"\n\n---\n💾 저장됨: job #{job_id} / 후속 질문: POST /agent/chat (thread_id={thread_id})\n"
+
+
+async def chat(thread_id: str, message: str) -> AsyncIterator[str]:
+    """후속 질문. 대화 기록은 메모리에만 있어서 서버가 재시작되면 사라진다 → 지어낸 답 대신 안내한다."""
+    if thread_id not in CONTEXT:
+        yield "⚠️ 앞의 분석 기록이 없어요 (서버가 재시작됐거나 분석이 중단됨). '에이전트 분석'을 다시 실행한 뒤 질문해 주세요.\n"
+        return
+    async for piece in run(thread_id, message):
+        yield piece
 
 
 def new_thread_id() -> str:

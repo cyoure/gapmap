@@ -73,6 +73,11 @@ async function streamInto(url, body, prefix = "") {
 async function runReport(url) {
   const posting = $("posting").value.trim();
   if (!posting) { $("posting").focus(); return; }
+  if (posting.length < 20) {  // 서버 최소 길이(AnalyzeRequest)와 같게
+    $("output").textContent = "공고가 너무 짧아요. 자격요건이 들어간 본문을 20자 이상 붙여넣어 주세요.";
+    $("posting").focus();
+    return;
+  }
   threadId = null;
   $("chat").hidden = true;
   await streamInto(url, { text: posting });
